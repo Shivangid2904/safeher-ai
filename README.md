@@ -128,6 +128,13 @@ The long-term direction is **Geospatial Intelligence and Agentic AI for Evidence
 6. Enrich: safe havens within 200 m of the route; count of reports within 200 m and 7 days.
 7. `/api/route/analyze` additionally extracts features and computes the safety assessment.
 
+**M9 incident intelligence is fully offline.** Extraction, embedding and
+duplicate-candidate detection run only via CLI scripts against the two M9
+tables (`report_embeddings`, `duplicate_candidates`). They are not part of
+the request path and cannot modify SRI, the road graph, report statuses or
+routing penalties — duplicate review is a human decision recorded in
+`duplicate_candidates` only.
+
 ---
 
 ## Completed Milestones (1–6)
@@ -210,7 +217,7 @@ Verified during the recovery audit and Milestone 7 research (details: `research/
 
 ## Milestone 7 — Incident Data Audit & Provenance Design
 
-**Status: research COMPLETE; migration PLANNED — awaiting approval, not applied.**
+**Status: research COMPLETE; migration APPLIED under M8-A** (see Roadmap below).
 
 The audit established that none of the 204 existing reports are real community incidents — 200 generator rows, 2 test-script rows, and 2 manual API test submissions of inferred-but-unproven provenance — reconstructed their provenance, and designed a minimal provenance/verification schema extension.
 
@@ -268,7 +275,9 @@ The evidence-based classification is: **200 rows → `synthetic`** (generator te
 - **Known gaps:** no LLM extraction provider, extraction results not persisted to a table, no moderator authentication, no labelled evaluation set — precision/recall claims deferred until the community pilot produces real labelled pairs.
 - Full details: `research/milestone_9_implementation_report.md`.
 
-### Milestone 10 — Machine Learning and Evaluation · PLANNED
+### Milestone 10 — Machine Learning and Evaluation · M10-A COMPLETE (research) / M10-B NOT STARTED
+
+*M10-A (`research/milestone_10a_dataset_discovery_report.md`) found **no usable genuine incident-level dataset for Vijayawada** and zero genuine labelled records — supervised ML is deferred until the consented community pilot produces real labels.*
 
 *Measurable incident classification — only with sufficient labelled data.*
 
@@ -362,7 +371,7 @@ safeher-ai/
 │   ├── flask_api/app.py        # ORPHANED TensorFlow prototype — not part of the product
 │   └── scripts/                # migrations, ingestion, generators, verify_report.py,
 │                               # review_duplicate.py, M9 intelligence CLIs
-├── tests/                      # pytest suite (M8-B: 41 tests; M9: 31 tests — 72 total)
+├── tests/                      # pytest suite (M8-B + M9 + engine unit tests — 82 total)
 ├── frontend/
 │   ├── index.html              # Leaflet UI (M6 analysis panel — uncommitted changes)
 │   └── index.html.bak          # untracked backup
@@ -378,7 +387,7 @@ safeher-ai/
 
 *Planned future components (M10–M13) — ML baselines, evaluation harnesses, conditional CV feasibility, LangGraph agent — do not exist yet.*
 
-**Git status:** M9 work is uncommitted pending review. Pre-existing uncommitted changes: `frontend/index.html`, `frontend/index.html.bak`, `docker-compose.yml` (pgvector image — part of M9).
+**Git status:** all milestone work through the project freeze is committed on `main`. Remaining uncommitted (preserved): `frontend/index.html` + `index.html.bak` (M6 UI), `docker-compose.yml` `${POSTGRES_PORT}` port override, `backend/scripts/add_provenance_columns.py`, and older untracked research documents.
 
 ---
 
@@ -473,7 +482,7 @@ python app.py                # http://localhost:5000
 ### Automated tests
 
 ```bash
-python -m pytest tests/ -v    # 72 tests (M8-B reporting + M9 intelligence)
+python -m pytest tests/ -v    # 82 tests (M8-B reporting + M9 intelligence + core-engine units)
 ```
 
 ### Manual integration checks
