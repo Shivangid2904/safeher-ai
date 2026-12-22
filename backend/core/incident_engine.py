@@ -30,6 +30,21 @@ import psycopg2
 
 logger = logging.getLogger(__name__)
 
+# ---------------------------------------------------------------------------
+# Milestone 8-B — single source of truth for "active community incident"
+# eligibility.  Only VERIFIED reports submitted through the community channel
+# within the 7-day window may influence routing penalties or incident counts.
+# Used by get_active_incident_penalties() below AND by the route incident-count
+# queries in api/routes.py and api/analysis.py — keep all three in sync via
+# this constant.  Column names are unqualified; they exist only on
+# community_reports, so they resolve unambiguously in every query that uses it.
+# ---------------------------------------------------------------------------
+ELIGIBLE_INCIDENTS_PREDICATE = (
+    "source_type = 'community' "
+    "AND status = 'VERIFIED' "
+    "AND created_at >= NOW() - INTERVAL '7 days'"
+)
+
 
 def calculate_decayed_penalty(distance_meters: float, age_hours: float) -> float:
     """
@@ -97,8 +112,8 @@ def get_active_incident_penalties(conn: psycopg2.extensions.connection) -> dict[
         FROM road_edges re
         JOIN community_reports r
             ON ST_DWithin(re.geom::geography, r.geom::geography, 200)
-        WHERE r.created_at >= NOW() - INTERVAL '7 days';
-    """
+        WHERE {ELIGIBLE_INCIDENTS_PREDICATE};
+    """.format(ELIGIBLE_INCIDENTS_PREDICATE=ELIGIBLE_INCIDENTS_PREDICATE)
 
     penalties: dict[tuple[int, int], float] = {}
 

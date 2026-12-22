@@ -24,6 +24,7 @@ import logging
 
 from flask import Blueprint, request, jsonify
 
+from core.incident_engine   import ELIGIBLE_INCIDENTS_PREDICATE
 from core.routing_service import (
     compute_shortest_path,
     find_nearest_node,
@@ -85,13 +86,13 @@ def _count_active_reports_near_route(geojson_geometry: dict) -> int:
                 """
                 SELECT COUNT(*)
                 FROM community_reports
-                WHERE created_at >= NOW() - INTERVAL '7 days'
+                WHERE {predicate}
                   AND ST_DWithin(
                       geom::geography,
                       ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326)::geography,
                       200
                   );
-                """,
+                """.format(predicate=ELIGIBLE_INCIDENTS_PREDICATE),
                 (geojson_str,),
             )
             row = cur.fetchone()

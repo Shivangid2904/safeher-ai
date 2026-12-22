@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import logging
 import uuid
+from datetime import datetime, timezone, timedelta
+
 from flask import Blueprint, request, jsonify
 
 from core.routing_service import get_db_connection
@@ -29,9 +31,30 @@ VALID_CATEGORIES = {
     "harassment",
     "stalking",
     "poor_lighting",
+    "road_hazard",
     "unsafe_area",
     "suspicious_activity"
 }
+
+# Milestone 8-B: client-facing aliases normalised BEFORE validation and
+# storage, so 'lighting_failure' and 'poor_lighting' never coexist as
+# duplicate categories.
+CATEGORY_ALIASES = {
+    "lighting_failure": "poor_lighting",
+}
+
+# Maximum tolerated clock skew when validating incident_occurred_at.
+_OCCURRED_AT_FUTURE_SKEW = timedelta(minutes=5)
+
+
+def normalize_category(raw_category) -> str | None:
+    """
+    Normalise a client-supplied category: lowercase/trim, apply aliases,
+    and return the canonical category or None when invalid.
+    """
+    category = str(raw_category).strip().lower()
+    category = CATEGORY_ALIASES.get(category, category)
+    return category if category in VALID_CATEGORIES else None
 
 
 # ---------------------------------------------------------------------------
@@ -275,15 +298,32 @@ def create_report():
     except (TypeError, ValueError):
         return jsonify({"error": "'severity' must be an integer between 1 and 5."}), 400
         
-    # Validate category
-    category = str(data["category"]).strip().lower()
-    if category not in VALID_CATEGORIES:
-        return jsonify({"error": f"Invalid category. Must be one of: {list(VALID_CATEGORIES)}"}), 400
-        
+    # Validate category (aliases normalised first — M8-B)
+    category = normalize_category(data["category"])
+    if category is None:
+        return jsonify({"error": f"Invalid category. Must be one of: {sorted(VALID_CATEGORIES)}"}), 400
+
     description = str(data["description"]).strip()
     if not description:
         return jsonify({"error": "'description' cannot be empty."}), 400
-        
+
+    # ── Optional incident_occurred_at (M8-B) ────────────────────────────
+    # Server-validated ISO-8601 timestamp; NULL means "unknown".  Distinct
+    # from created_at, which remains the trusted server-side submission time.
+    incident_occurred_at = None
+    occurred_raw = data.get("incident_occurred_at")
+    if occurred_raw not in (None, ""):
+        try:
+            incident_occurred_at = datetime.fromisoformat(
+                str(occurred_raw).strip().replace("Z", "+00:00")
+            )
+        except (TypeError, ValueError):
+            return jsonify({"error": "'incident_occurred_at' must be an ISO-8601 timestamp."}), 400
+        if incident_occurred_at.tzinfo is None:
+            incident_occurred_at = incident_occurred_at.replace(tzinfo=timezone.utc)
+        if incident_occurred_at > datetime.now(timezone.utc) + _OCCURRED_AT_FUTURE_SKEW:
+            return jsonify({"error": "'incident_occurred_at' cannot be in the future."}), 400
+
     report_id = str(uuid.uuid4())
     
     conn = get_db_connection()
@@ -300,21 +340,26 @@ def create_report():
                     initial_credibility,
                     current_credibility,
                     status,
+                    source_type,
+                    incident_occurred_at,
                     created_at
                 ) VALUES (
                     %s, %s, %s, %s,
                     ST_SetSRID(ST_MakePoint(%s, %s), 4326),
-                    1.0, 1.0, 'PENDING', NOW()
+                    1.0, 1.0, 'PENDING', 'community', %s, NOW()
                 );
                 """,
-                (report_id, category, severity, description, lon, lat)
+                (report_id, category, severity, description, lon, lat,
+                 incident_occurred_at)
             )
         conn.commit()
-        
+
         logger.info("Successfully created community report with ID: %s", report_id)
         return jsonify({
-            "message":   "Report created successfully.",
-            "report_id": report_id,
+            "message":    "Report created successfully.",
+            "report_id":  report_id,
+            "status":     "PENDING",
+            "source_type": "community",
         }), 201
         
     except Exception as exc:
