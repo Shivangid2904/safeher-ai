@@ -2,7 +2,7 @@
 
 ## Geospatial Intelligence & Agentic AI for Evidence-Based Safer Travel
 
-**Status:** Active Development — Milestones 1–6 completed and verified; Milestone 7 research complete, migration planned but not yet applied.
+**Status:** Research prototype — **frozen** at the current research-backed stage. Milestones 1–9 completed; Milestone 10-A research complete; supervised incident ML deferred (insufficient genuine labelled data).
 
 SafeHer AI is a geospatial safety platform designed to recommend routes using multiple dimensions of evidence — not simply the shortest or fastest path. The platform combines OpenStreetMap road-network data, a deterministic rule-based risk index, community incident reporting with spatiotemporal decay, safe-haven proximity analysis, and explainable route safety scoring.
 
@@ -26,6 +26,7 @@ SafeHer AI is a geospatial safety platform designed to recommend routes using mu
 - [Research & Ethical Principles](#research--ethical-principles)
 - [Repository Structure](#repository-structure)
 - [Getting Started](#getting-started)
+- [Project Status & Research Limitations](#project-status--research-limitations)
 - [Documentation](#documentation)
 
 ---
@@ -62,11 +63,10 @@ The long-term direction is **Geospatial Intelligence and Agentic AI for Evidence
 | Milestone 8-B — safe reporting workflow | **COMPLETED** — verified-only routing eligibility, provenance on new submissions, internal verification CLI, pytest suite (41 tests). Consent-record & moderator-auth gaps remain open |
 | Milestone 9 — incident intelligence | **COMPLETED (engineering)** — Pydantic extraction (rules-based, **no LLM provider integrated**), Sentence Transformers embeddings (pgvector), duplicate-candidate detection + CLI human review. **No supervised incident classifier trained.** |
 | Real-report community pilot (~30 reports) | **NOT STARTED** — protocol documented only; **no real community incident dataset currently exists** |
-| Milestones 10–13 (ML → conditional CV → agentic AI → demonstration) | **PLANNED / CONDITIONAL** |
+| Milestone 10-A — dataset discovery & feasibility audit | **COMPLETED (research-only)** — no public incident-level Vijayawada dataset verified; supervised ML not justified (`research/milestone_10a_dataset_discovery_report.md`) |
+| Milestones 10-B–13 (ML → conditional CV → agentic AI → demonstration) | **NOT STARTED / PLANNED** |
 
-**Open blockers before real data collection:** no consent-record mechanism for submissions; no moderator authentication (verifier/reviewer identities are self-asserted CLI strings); no labelled evaluation set for the M9 duplicate detector.
-
-**Immediate next step:** resolve the consent-record and moderator-authentication gaps, then run the ~30-report pilot. Milestone 9 (incident intelligence pipeline) is implemented — see below.
+**Open blockers before real data collection:** no consent-record mechanism for submissions; no moderator authentication (verifier/reviewer identities are self-asserted CLI strings); no labelled evaluation set for the M9 duplicate detector; **zero genuine labelled Vijayawada incident records exist** (M10-A).
 
 ---
 
@@ -482,6 +482,62 @@ Require the server running on port 5000: `python scripts/test_route.py`, `test_s
 
 ---
 
+## Project Status & Research Limitations
+
+SafeHer AI is **frozen as a research-backed prototype**. This section states
+honestly what exists and what does not.
+
+### Completed and verified in code
+
+- **M1–M6:** OSM/PostGIS spatial infrastructure, NetworkX routing, safe
+  havens, deterministic SRI, incident-aware routing, explainable
+  route-safety analysis.
+- **M7:** incident-data audit and provenance design (research).
+- **M8-A:** provenance migration applied (4 nullable columns; evidence-based
+  classification of the 204 historical records).
+- **M8-B:** verified-only routing eligibility
+  (`source_type='community' AND status='VERIFIED'` within 7 days / 200 m),
+  server-controlled provenance on new submissions, internal CLI
+  verification, pytest suite.
+- **M9:** incident intelligence — Pydantic extraction (rules-based; **no
+  LLM provider integrated**), Sentence Transformers embeddings
+  (`BAAI/bge-small-en-v1.5`, 384-dim, pgvector), duplicate-*candidate*
+  detection, CLI human review.
+
+### Research findings (M10-A)
+
+- **No publicly accessible genuine geolocated incident-level dataset for
+  Vijayawada was verified.** NCRB/MoRTH statistics are city-level
+  aggregates — context, not per-report labels. SafetiPin has no Andhra
+  Pradesh coverage. Foreign geocoded datasets are not Vijayawada evidence.
+- **Zero genuine labelled Vijayawada incident records exist.** The 204
+  stored reports are synthetic/test/unknown and are excluded from routing
+  evidence and from any supervised training.
+- **Supervised incident ML is deferred** — there is insufficient genuine
+  labelled data to train or honestly evaluate a classifier.
+
+### What this project is NOT
+
+- Not deployed in any real-world public-safety environment.
+- Not validated against actual community incident data.
+- Not a claim that any route is safe — it provides evidence-based,
+  explainable risk analysis only.
+- M10-B and later milestones have **not started**.
+
+### Known limitations carried forward
+
+- Consent recording and moderator authentication are unresolved; the
+  ~30-report community pilot has **not been conducted**.
+- OSM `lit` tagging is sparse; `is_lit=false` may reflect missing source
+  tags, not confirmed unlit roads (tri-state representation proposed,
+  not implemented).
+- Duplicate candidates are review candidates, never auto-confirmed;
+  M9 intelligence never modifies SRI, routing or verification.
+- Dev-grade security posture (Flask `debug=True`, wide-open CORS,
+  unauthenticated report submission) — not for public deployment.
+
+---
+
 ## Documentation
 
 | Document | Contents |
@@ -492,6 +548,7 @@ Require the server running on port 5000: `python scripts/test_route.py`, `test_s
 | `research/milestone_7_migration_plan.md` | M8-A migration SQL + rollback plan |
 | `research/milestone_8_implementation_report.md` | M8-B reporting workflow + verified-only eligibility |
 | `research/milestone_9_implementation_report.md` | M9 extraction/embeddings/duplicate-detection pipeline |
+| `research/milestone_10a_dataset_discovery_report.md` | M10-A dataset feasibility audit — no usable Vijayawada incident dataset |
 | `research/real_report_collection_protocol.md` | ~30-report consent pilot protocol |
 | `research/safe_route_recommendation_engine_design.md` | Original engine design |
 | `research/safeher_architecture_analysis.md` | Architecture analysis |
