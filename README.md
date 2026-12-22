@@ -1,349 +1,429 @@
 # SafeHer AI
 
-## AI-Powered Safe Route Recommendation Platform
+## Geospatial Intelligence & Agentic AI for Evidence-Based Safer Travel
 
-**Status:** Active Development
+**Status:** Active Development — Milestones 1–6 completed and verified; Milestone 7 research complete, migration planned but not yet applied.
 
-SafeHer AI is a geospatial safety platform designed to recommend safer travel routes rather than simply the shortest or fastest paths. The project combines Geographic Information Systems (GIS), graph algorithms, spatial databases, and safety analysis engines to build an intelligent navigation system focused on personal safety.
+SafeHer AI is a geospatial safety platform designed to recommend routes using multiple dimensions of evidence — not simply the shortest or fastest path. The platform combines OpenStreetMap road-network data, a deterministic rule-based risk index, community incident reporting with spatiotemporal decay, safe-haven proximity analysis, and explainable route safety scoring.
 
-The platform integrates geospatial spatial database infrastructure, multi-objective routing (fastest, balanced, safest), a Safe Haven system, SafeHer Risk Index (SRI) scoring, dynamic community incident-aware routing, and explainable route safety analysis. Future development focuses on ML-based scoring (SHAP), user trust reputation systems, real-time navigation recalculation, and privacy-preserving safety features.
+**Research geography:** Vijayawada, Andhra Pradesh, India.
+
+> SafeHer AI does not claim that any route is completely safe. It provides evidence-based, explainable route safety analysis.
 
 ---
 
-# Project Vision
+## Table of Contents
 
-Traditional navigation systems optimize routes based on travel time or distance.
+- [Project Vision](#project-vision)
+- [Current Status](#current-status)
+- [System Architecture](#system-architecture)
+- [Completed Milestones (1–6)](#completed-milestones-1-6)
+- [API Reference](#api-reference)
+- [Current Data & Known Limitations](#current-data--known-limitations)
+- [Milestone 7 — Incident Data Audit & Provenance Design](#milestone-7--incident-data-audit--provenance-design)
+- [Roadmap (Milestones 8–13)](#roadmap-milestones-8-13)
+- [Technology Strategy](#technology-strategy)
+- [Research & Ethical Principles](#research--ethical-principles)
+- [Repository Structure](#repository-structure)
+- [Getting Started](#getting-started)
+- [Documentation](#documentation)
 
-SafeHer AI aims to optimize routes based on **safety**.
+---
 
-Instead of asking:
+## Project Vision
 
-> "What is the shortest route?"
+Traditional navigation systems optimise routes based on travel time or distance.
 
-SafeHer AI answers:
+SafeHer AI answers a different question:
 
 > "What is the safest route given the current conditions?"
 
-The platform is designed around four major pillars:
+The platform evaluates routes using:
 
-- Geospatial Routing
-- Risk Intelligence
-- Community Trust
-- Privacy & Security
+- **Road infrastructure** — road class, segment length, connectivity (from OpenStreetMap).
+- **Street-lighting information** — OSM `lit` tagging where available (currently sparse; see [Known Limitations](#current-data--known-limitations)).
+- **Community-reported incidents** — harassment, stalking, poor lighting, unsafe areas, suspicious activity.
+- **Spatial and temporal incident patterns** — distance-decayed, 7-day-window risk penalties.
+- **Safe havens** — nearby police stations, hospitals and pharmacies.
+- **Explainable risk analysis** — deterministic scoring with human-readable factor attribution.
 
----
-
-# Current Features
-
-## Road Network Infrastructure
-
-- Road network imported from OpenStreetMap using OSMnx
-- PostgreSQL + PostGIS spatial database
-- Spatial indexing using GiST indexes
-- Geometry validation
-- Nearest-node and nearest-edge spatial queries
+The long-term direction is **Geospatial Intelligence and Agentic AI for Evidence-Based Safer Travel**: machine-learned risk signals, conditional computer-vision infrastructure evidence, and a controlled LangGraph agent that orchestrates the existing deterministic services — without ever inventing routes, incidents, geometry or scores.
 
 ---
 
-## Routing Engine
+## Current Status
 
-- Directed road graph built using NetworkX
-- Shortest-path computation with support for multi-objective routing (`fastest`, `balanced`, `safest`)
-- Graph caching for improved performance
-- GeoJSON route generation with edge-by-edge risk metadata
-- Flask REST API (`/api/route`)
+| Area | Status |
+|---|---|
+| Milestones 1–6 (spatial infra → explainable safety analysis) | **COMPLETED** — verified against the running application (Dec 2026 recovery audit) |
+| Leaflet frontend | **COMPLETED** — route planning, mode selection, risk visualisation, incident reporting, safety panel |
+| Milestone 7 — incident data audit & provenance design | **COMPLETED (research)** — migration designed, awaiting approval |
+| Milestone 8-A — provenance migration | **NOT STARTED** — planned, not yet executed or approved for application |
+| Real-report community pilot (~30 reports) | **NOT STARTED** — protocol documented only; **no real community incident dataset currently exists** |
+| Milestone 8-B — safe reporting workflow | **NOT STARTED** |
+| Milestones 9–13 (incident intelligence → agentic AI → demonstration) | **PLANNED / CONDITIONAL** |
 
----
-
-## Safe Haven Layer
-
-SafeHer currently supports spatial querying and visualization of nearby:
-
-- Police Stations
-- Hospitals
-- Pharmacies
-
-Safe Havens are imported from OpenStreetMap into PostGIS and linked to generated routes within a 200m spatial buffer.
+**Immediate next step:** execute the Milestone 8-A provenance migration (`research/milestone_7_migration_plan.md`), then implement the M8-B safe reporting workflow.
 
 ---
 
-## SafeHer Risk Index (SRI)
-
-- Base rule-based edge risk profiling scoring road segments from 0 (safest) to 100 (highest risk) based on road type penalties, lighting status, segment length, and safe haven proximity (Milestone 4)
-- Persistent edge risk storage in PostGIS (`edge_risk_profiles`) with detailed risk attribution breakdowns
-- REST API for SRI statistics (`/api/sri/statistics`) and individual edge profiles (`/api/sri/edge`)
-- Effective risk calculation at routing time combining edge length, base SRI risk, and active Milestone 5 community incident penalties
-
----
-
-## Dynamic Community Incident-Aware Routing
-
-- Community incident report submission (`POST /api/reports`) and spatial querying (`/api/reports/nearby`, `/api/reports/statistics`)
-- Dynamic distance-based penalty calculation (up to 200 m) combined with a 7-day exponential time-decay model
-- Runtime edge risk overlay calculated dynamically during route computation without mutating base SRI scores or the immutable graph cache
-- Route optimization automatically penalizes and avoids road segments with active incident reports
-
----
-
-## Route Safety Analysis & Explainability
-
-- Deterministic rule-based route safety assessment engine (`/api/route/analyze`)
-- 0–100 overall route safety score and safety level classification (`SAFE`, `LOW RISK`, `MODERATE`, `HIGH RISK`, `CRITICAL`)
-- Detailed feature extraction including effective route risk, high risk zone counts, active incident counts, and safe haven counts
-- Contextual factor attribution (positive & negative factors) and deterministic safety recommendations derived from extracted route features
-
----
-
-## Interactive Map
-
-A browser-based interface built using Leaflet allows users to:
-
-- Select start location and destination
-- Choose routing mode (`fastest`, `balanced`, `safest`)
-- Generate routes with edge-level risk coloring
-- Visualize nearby Safe Havens and community incident reports
-- Submit community incident reports directly from the interface
-- View interactive Safety Analysis panel displaying safety score, confidence rating, positive/negative contributing factors, and recommendations
-
----
-
-# Current Architecture
+## System Architecture
 
 ```
-                                Leaflet Frontend
-                                       │
-                                Flask REST API
-                                       │
- ┌───────────────────┬─────────────────┼───────────────────┬──────────────────┐
- │                   │                 │                   │                  │
-Routing Service   Safe Haven Service  SRI Engine    Incident Engine    Route Analyzer & Safety Score Engine
-(NetworkX Cache)    (Spatial Query)  (Base Scoring) (Dynamic Overlay)   (Rule Assessment)
- │                   │                 │                   │                  │
- └───────────────────┴─────────────────┼───────────────────┴──────────────────┘
-                                       │
-                  PostgreSQL / PostGIS (Spatial DB / Source of Truth)
-                                       │
-                     OpenStreetMap Road Data (OSMnx Import)
+                        Leaflet Frontend (frontend/index.html)
+                        served by Flask at /
+                                   │
+                                   │ fetch() → /api/* (same origin; CORS enabled)
+                                   ▼
+┌──────────────────────────────────────────────────────────────────┐
+│                     Flask REST API (backend/app.py)               │
+│                                                                   │
+│  routing_bp      POST /api/route          core.routing_service    │
+│  analysis_bp     POST /api/route/analyze  + route_analyzer        │
+│                                       + safety_score             │
+│  safe_havens_bp  GET  /api/safe-havens*   raw SQL → safe_havens   │
+│  sri_bp          GET  /api/sri/*          raw SQL → edge_risk_…   │
+│  reports_bp      GET/POST /api/reports*   raw SQL → community_…   │
+└──────────────────────────────────────────────────────────────────┘
+                                   │
+                                   ▼
+        core/routing_service.py — NetworkX DiGraph (in-memory cache)
+        core/incident_engine.py — runtime incident penalty overlay
+        core/sri_engine.py      — deterministic edge risk scoring
+        core/route_analyzer.py  — route → feature extraction
+        core/safety_score.py    — 0–100 safety score + explanations
+                                   │
+                                   ▼
+              PostgreSQL 15 + PostGIS (Docker Compose)
+              spatial source of truth: road_nodes, road_edges,
+              edge_risk_profiles, safe_havens, community_reports
 ```
 
-- **PostgreSQL / PostGIS**: Persistent spatial database and authoritative source of truth storing road edge geometries, safe havens, base SRI risk profiles, and community incident reports.
-- **NetworkX Graph Cache**: In-memory directed graph loaded at startup for fast pathfinding and runtime dynamic weight evaluations without modifying PostGIS data.
+### Component responsibilities
+
+| Component | Responsibility |
+|---|---|
+| `frontend/index.html` | Single-file Leaflet UI: pick start/end (map click or Nominatim geocoding), choose routing mode, view route + edge-risk colouring, safe-haven markers, incident markers, submit reports, view safety-analysis panel. |
+| `backend/app.py` | Flask app factory: registers 5 blueprints, warms the graph cache at startup, serves the frontend. |
+| `backend/api/*` | Thin HTTP layer: validation, raw SQL queries, response shaping. No business logic. |
+| `backend/core/routing_service.py` | Builds the directed `nx.DiGraph` once from PostGIS (`road_nodes` + `road_edges` LEFT JOIN `edge_risk_profiles`), caches it, finds nearest nodes via PostGIS KNN, runs Dijkstra with mode-weighted costs, reconstructs GeoJSON from edge geometries. |
+| `backend/core/incident_engine.py` | Computes runtime incident penalties (distance tiers × 3-step time decay, clamped [0,20]) **without mutating the cached graph**. |
+| `backend/core/sri_engine.py` | Stateless deterministic SafeHer Risk Index: road-type penalty + lighting penalty + length penalty − safe-haven bonus → 0–100 score. |
+| `backend/core/route_analyzer.py` | Stateless extraction of a normalised feature dict from a route result. |
+| `backend/core/safety_score.py` | Stateless deterministic 0–100 route safety score, level classification (SAFE → CRITICAL), positive/negative factors, recommendations. |
+| `backend/db/models.py` | SQLAlchemy/GeoAlchemy2 models used by `init_db.py`. **Note:** drifts from the live schema (missing `safe_havens`, `severity`, `description`, `created_at`); runtime code uses raw SQL. |
+| `backend/scripts/` | Idempotent DB migrations and ingestion/generation scripts, plus manual integration test scripts. |
+| `docker-compose.yml` | `postgis/postgis:15-3.3` on host port `${POSTGRES_PORT:-5432}`. |
+
+**Data flow for a route request** (`POST /api/route` and `/api/route/analyze` share the pipeline):
+
+1. Validate coordinates and `mode` (`fastest` | `balanced` | `safest`).
+2. Snap endpoints to nearest `road_nodes` via PostGIS `<->` KNN.
+3. Load active incident penalties (reports < 7 days, within 200 m of edges).
+4. Dijkstra where edge cost combines distance and `effective_risk = clamp(base_SRI + incident_penalty)`.
+5. Fetch per-edge geometries → GeoJSON LineString.
+6. Enrich: safe havens within 200 m of the route; count of reports within 200 m and 7 days.
+7. `/api/route/analyze` additionally extracts features and computes the safety assessment.
 
 ---
 
-# Planned & Future Capabilities
+## Completed Milestones (1–6)
 
-The platform will expand with the following upcoming architecture:
+All six milestones are **COMPLETED** and were re-verified live during the December 2026 recovery audit.
 
-## 1. ML-Based SafeHer Risk Index & Predictive Analytics
+### Milestone 1 — Spatial Infrastructure · COMPLETED
+- OSM road-network ingestion via OSMnx for a ~1 km research bbox in Vijayawada.
+- PostgreSQL + PostGIS with GiST spatial indexes; geometry validation; nearest-node/edge queries.
+- **Verified:** 818 `road_nodes`, 2,007 `road_edges`.
 
-The current deterministic SRI engine will be extended with machine learning models trained on historical data:
+### Milestone 2 — Routing Engine · COMPLETED
+- Directed NetworkX graph built once and cached in memory.
+- Dijkstra shortest path; GeoJSON Feature output; `/api/route`.
 
-- Machine learning risk prediction (scikit-learn / TensorFlow)
-- Real-time traffic and crowd density integration
-- Temporal and weather-dependent risk adjustment
+### Milestone 3 — Safe Haven Layer · COMPLETED
+- `safe_havens` table (20 records: police stations, hospitals, pharmacies) imported from OSM/Overpass with a `--seed` fallback.
+- Nearby-haven spatial queries and 200 m route-proximity linking; Leaflet markers.
 
----
+### Milestone 4 — SafeHer Risk Index (SRI) · COMPLETED
+- Deterministic rule-based edge scoring 0–100 (road type, lighting, segment length, safe-haven proximity).
+- Persisted in `edge_risk_profiles` (2,007 rows) with JSONB attribution breakdowns.
+- Multi-objective routing modes: `fastest` (distance), `balanced` (0.6·distance + 0.4·risk), `safest` (0.2·distance + 0.8·risk).
+- `/api/sri/statistics`, `/api/sri/edge`, `/api/sri/health`.
 
-## 2. Advanced Explainable AI (SHAP)
+### Milestone 5 — Dynamic Incident-Aware Routing · COMPLETED
+- `POST /api/reports` (validated community submissions), `GET /api/reports`, `/api/reports/nearby`, `/api/reports/statistics`.
+- Runtime incident overlay: distance tiers (+20 ≤50 m, +12 ≤100 m, +5 ≤200 m) × time decay (100%/70%/40% over 0–24 h / 1–3 d / 3–7 d), clamped [0,20] per edge. Base SRI and the graph cache are never mutated.
+- Verified live: routing, report CRUD and statistics endpoints all functional.
 
-Current explainability is rule-based. Future releases will introduce model-level feature attribution:
-
-- SHAP (SHapley Additive exPlanations) for ML model interpretability
-- Detailed feature influence breakdown per route recommendation
-- Model confidence scoring and uncertainty visualization
-
----
-
-## 3. Community Trust System
-
-Building upon the current incident reporting module:
-
-- User reputation scores and credibility weighting
-- Multi-user report verification and anti-spam algorithms
-- Community feedback loops on route safety quality
-
----
-
-## 4. Privacy and Security (Milestone 7)
-
-Future releases will include:
-
-- User authentication and role-based access control
-- Trusted contacts and automated location sharing
-- End-to-end encryption for sensitive data
-- One-touch SOS workflows
-- Privacy-preserving location anonymization
+### Milestone 6 — Explainable Route Safety Analysis · COMPLETED
+- `POST /api/route/analyze` reuses the full routing pipeline, then extracts features and computes a deterministic 0–100 safety score.
+- Levels: SAFE (80–100), LOW RISK (60–79), MODERATE (40–59), HIGH RISK (20–39), CRITICAL (0–19); fixed rule-based confidence 0.95.
+- Returns positive/negative factor explanations and contextual recommendations (e.g., "3 safe havens within 200 m", "prefer daytime travel").
+- Frontend safety-analysis panel (uncommitted UI work exists in the working tree — see Repository Status).
 
 ---
 
-## 5. Dynamic Real-Time Navigation Recalculation
+## API Reference
 
-Continuous background monitoring during active navigation:
+All endpoints are served by the Flask app (`cd backend && python app.py`, port 5000). Health endpoints exist per blueprint.
 
-- Real-time incident alert monitoring
-- Automated rerouting when safer paths become available
-- Turn-by-turn safety guidance
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/` | Serves the Leaflet frontend |
+| `POST` | `/api/route` | Compute route. Body: `start_lat, start_lon, end_lat, end_lon, mode?`. Returns distance, node path, risk stats, GeoJSON, nearby safe havens, incident count. |
+| `POST` | `/api/route/analyze` | Same body as `/api/route`; returns `{route, analysis}` where analysis contains `safety_score`, `safety_level`, `confidence`, `positive_factors`, `negative_factors`, `recommendations`, `features`. |
+| `GET` | `/api/sri/statistics` | Aggregate SRI stats + category distribution over `edge_risk_profiles`. |
+| `GET` | `/api/sri/edge?u=<int>&v=<int>` | Full SRI profile for one edge. |
+| `GET` | `/api/sri/health` | Liveness. |
+| `POST` | `/api/reports` | Submit incident report. Body: `latitude, longitude, category, severity (1–5), description`. |
+| `GET` | `/api/reports` | All reports. |
+| `GET` | `/api/reports/nearby?lat=&lon=&radius=` | Reports within radius (m), distance-sorted. |
+| `GET` | `/api/reports/statistics` | Totals by category/severity, latest timestamp. |
+| `GET` | `/api/reports/health` | Liveness. |
+| `GET` | `/api/safe-havens` | All havens; optional `?category=police\|hospital\|pharmacy`. |
+| `GET` | `/api/safe-havens/nearby?lat=&lon=&radius=` | Havens within radius (default 1000 m, clamped 1–5000 m). |
+| `GET` | `/api/safe-havens/health` | Liveness. |
+| `GET` | `/api/health` | Routing service liveness. |
+| `GET` | `/api/analysis/health` | Analysis service liveness. |
 
----
-
-# Technology Stack
-
-## Backend
-
-- Python
-- Flask & Flask-CORS
-- NetworkX
-- psycopg2
-- SQLAlchemy & GeoAlchemy2
-
-## Spatial Technologies
-
-- PostgreSQL + PostGIS
-- OpenStreetMap
-- OSMnx
-- Overpass API / overpy
-
-## Frontend
-
-- HTML5 / CSS3
-- JavaScript (ES6+)
-- Leaflet.js
-
-## Infrastructure
-
-- Docker & Docker Compose
-- python-dotenv
-
-## Planned Machine Learning Stack
-
-- Scikit-learn
-- TensorFlow
-- SHAP
+Valid report categories (current API): `harassment`, `stalking`, `poor_lighting`, `unsafe_area`, `suspicious_activity`.
 
 ---
 
-# Repository Structure
+## Current Data & Known Limitations
+
+Verified during the recovery audit and Milestone 7 research (details: `research/project_recovery_report.md`, `research/incident_data_audit.md`):
+
+- **Road graph:** ~818 nodes / 2,007 edges covering ~1 km around (16.5062, 80.6480), Vijayawada.
+- **Incident data:** 204 reports exist — **none are real community incidents.** Provenance: 200 generated by `generate_demo_reports.py` (synthetic), 2 produced by `test_reports.py` (test), and 2 manual API test submissions whose provenance is inferred but not conclusively established (unknown). All are `PENDING`; all predate the 7-day penalty window, so they currently contribute **zero** incident penalty. See [Milestone 7](#milestone-7--incident-data-audit--provenance-design).
+- **Report status is not used by the routing engine.** The incident penalty query filters only on `created_at` and distance — PENDING/REJECTED reports would penalize routes if recent. Addressed in Milestone 8-B.
+- **Lighting data is missing, not "unlit":** all 2,007 edges have `is_lit=false`. This reflects absent OSM `lit` tags and default handling in `populate_road_metadata.py`, **not** observed unlit roads. A future tri-state representation (`lit` / `unlit` / `unknown`) is proposed — **not implemented**.
+- **SRI distribution today:** LOW 231, MODERATE 1734, HIGH 42, CRITICAL 0 (avg 38.27, range 10–55).
+- **Orphaned prototype:** `backend/flask_api/`, `ml_models/`, `data/synthetic/`, `visualization/`, `test.http` are an early disconnected TensorFlow experiment trained on random synthetic data — not part of the product; do not treat its outputs as real predictions.
+- **Dev-grade security posture:** Flask dev server (`debug=True`), wide-open CORS, unauthenticated report submission. Acceptable for research; must be addressed before any public deployment.
+- **Uncommitted work:** `frontend/index.html` (Milestone 6 UI) and a small `docker-compose.yml` port change are modified but uncommitted; `frontend/index.html.bak` is untracked.
+
+---
+
+## Milestone 7 — Incident Data Audit & Provenance Design
+
+**Status: research COMPLETE; migration PLANNED — awaiting approval, not applied.**
+
+The audit established that none of the 204 existing reports are real community incidents — 200 generator rows, 2 test-script rows, and 2 manual API test submissions of inferred-but-unproven provenance — reconstructed their provenance, and designed a minimal provenance/verification schema extension.
+
+**Proposed schema addition** (4 nullable columns on `community_reports`; existing `status` column is reused as the verification status):
+
+| Column | Purpose |
+|---|---|
+| `source_type` | Provenance: `synthetic` / `community` / `imported` / `test` / `unknown` |
+| `incident_occurred_at` | When the incident happened (nullable; distinct from submission `created_at`) |
+| `verified_at` | When verification occurred (nullable; never fabricated) |
+| `verified_by` | Verifier identifier (nullable; free text until auth exists) |
+
+The evidence-based classification is: **200 rows → `synthetic`** (generator templates), **2 rows → `test`** (`test_reports.py` artifacts), and **2 rows → `unknown`** (manual API submissions — inferred test traffic, but provenance not conclusively established). Their `PENDING` status, timestamps and descriptions are preserved; no verification or occurrence information is fabricated.
+
+**Research documents:**
+
+- `research/project_recovery_report.md` — full repository/database recovery audit
+- `research/incident_data_audit.md` — statistical audit of all 204 reports
+- `research/incident_schema_design.md` — field-by-field schema rationale
+- `research/milestone_7_migration_plan.md` — idempotent migration SQL, rollback, impact analysis
+- `research/real_report_collection_protocol.md` — consent-based ~30-report pilot protocol
+
+---
+
+## Roadmap (Milestones 8–13)
+
+### Milestone 8 — Provenance Migration and Safe Reporting Workflow · NOT STARTED
+
+*Establish trustworthy incident data before collecting real reports.*
+
+**M8-A — Provenance migration** *(planned; awaiting approval — not yet executed)*
+- Back up `community_reports`; apply the 4-column migration per `research/milestone_7_migration_plan.md`.
+- Classify existing rows by evidence: generator rows → `synthetic`, test-script rows → `test`, rows with unestablished provenance → `unknown`.
+- Preserve all existing data; keep migration idempotent with a tested rollback.
+- Verify DB integrity and API compatibility after applying.
+
+**M8-B — Safe reporting workflow** *(planned)*
+- New submissions get explicit provenance handling.
+- Map `lighting_failure` → existing `poor_lighting`; add `road_hazard` to API category validation.
+- **Only eligible VERIFIED community reports may influence route penalties**; PENDING/REJECTED/synthetic/test reports must not affect real-world recommendations.
+- Keep incident counts and routing eligibility consistent; add tests across all statuses/provenance types.
+- Establish the consent-record and withdrawal workflow before the pilot.
+
+### Milestone 9 — Incident Intelligence · PLANNED
+
+*Structured and semantic understanding of community reports.*
+
+- **Planned technologies:** Pydantic, Sentence Transformers, PostgreSQL pgvector, PostGIS.
+- **Planned capabilities:** structured incident extraction; semantic embeddings; spatial-temporal duplicate detection with human review; preservation of original descriptions and provenance; no automatic merging of possible duplicates.
+- Never invent incident details or locations.
+
+### Milestone 10 — Machine Learning and Evaluation · PLANNED
+
+*Measurable incident classification — only with sufficient labelled data.*
+
+- **Initial baseline:** TF-IDF + Logistic Regression (scikit-learn).
+- Supervised training proceeds **only** when enough suitable labelled data exists. Transformer fine-tuning is conditional on an adequately sized, independently labelled dataset (preferably >300 useful examples with reasonable class balance).
+- **Metrics:** per-class precision/recall, macro F1, confusion matrix, extraction and location accuracy, duplicate-detection P/R/F1, invalid-extraction rate.
+- Prevent leakage from repeated contributors and near-duplicates.
+- If data is insufficient, document the limitation — do not claim successful ML.
+
+### Milestone 11 — Conditional Computer Vision · CONDITIONAL
+
+*Investigate visual infrastructure intelligence — feasibility-gated.*
+
+- Before any implementation: verify Mapillary Vistas coverage/licensing for relevant classes; assess local Vijayawada imagery availability; evaluate feasibility of collecting/annotating ~200–300 local images.
+- **Candidate technologies:** PyTorch, OpenCV, Label Studio, FiftyOne, one pretrained detector/segmenter chosen after feasibility checks.
+- Evaluate against independently labelled local test data (detection P/R/mAP or segmentation IoU/mIoU).
+- **Hard limitations:** a detected streetlight does not prove it works; a detected footpath does not prove continuity. Visual evidence must retain source, timestamp, location, model version, confidence and verification status. Unknown stays unknown; unverified predictions must not silently modify SRI.
+
+### Milestone 12 — Agentic Intelligence with LangGraph · PLANNED
+
+*One controlled agent orchestrating existing deterministic capabilities.*
+
+- **Technology:** LangGraph + Pydantic, calling existing Flask/PostGIS tools.
+- **Planned tools:** `find_routes`, `analyse_route`, `get_incidents_nearby`, `get_safe_havens`, `get_infrastructure_evidence`, `verify_route_constraints`, `compare_routes`.
+- **Workflow:** user intent → constraint extraction → tool orchestration → deterministic verification → grounded explanation.
+- **The LLM must never:** invent incidents/coordinates/geometry/scores; mutate NetworkX weights; override user constraints silently; present uncertain evidence as fact.
+- **Benchmark:** ~50–100 requests covering missing locations, conflicting constraints, unavailable routes, insufficient evidence, API failures. Measure tool-call accuracy, constraint satisfaction, groundedness, hallucinations, failure handling, latency, cost.
+
+### Milestone 13 — Integration, Evaluation and Demonstration · PLANNED
+
+- Integrate completed milestones; add automated/regression tests; stabilise Docker; limited Leaflet improvements; document APIs/architecture; final evaluation; research demonstration; deployment/CI where appropriate.
+- Preserve the Flask + PostGIS + NetworkX + Leaflet architecture unless a demonstrated requirement justifies change.
+
+---
+
+## Technology Strategy
+
+### Core (in use or agreed)
+
+| Technology | Role |
+|---|---|
+| Python, Flask, Flask-CORS | Backend API |
+| PostgreSQL + PostGIS | Spatial source of truth |
+| SQLAlchemy, GeoAlchemy2, psycopg2 | ORM (init scripts) + raw DB access |
+| OSMnx, Overpass/overpy | OSM ingestion |
+| NetworkX | In-memory road graph & routing |
+| Leaflet | Frontend map UI |
+| Docker Compose | PostGIS container |
+| scikit-learn | Planned: ML baselines (M10) |
+| Sentence Transformers | Planned: embeddings (M9) |
+| pgvector | Planned: vector similarity (M9) |
+| Pydantic | Planned: validation/extraction (M9, M12) |
+| LangGraph | Planned: agent orchestration (M12) |
+| pytest | Planned: automated testing (M13) |
+| MLflow | Planned: experiment tracking **after** actual model training |
+
+### Conditional (only if feasibility checks pass)
+
+PyTorch, OpenCV, Label Studio, FiftyOne, one pretrained detection/segmentation model (Milestone 11). Ultralytics YOLO requires licensing review (AGPL-3.0 / commercial) before selection.
+
+### Explicitly deferred (deliberate scope decisions, not forgotten tasks)
+
+LlamaIndex, additional vector databases, DVC, LangSmith, Weights & Biases, PEFT/LoRA, Kafka, Kubernetes, CrewAI, AutoGen, React rewrite, transformer fine-tuning without sufficient data, authentication/trusted-contacts/SOS milestone (deprioritised).
+
+---
+
+## Research & Ethical Principles
+
+- **Consent:** explicit opt-in for every community submission; withdrawal honoured via documented procedure.
+- **Privacy:** anonymisation, coarse location precision (~110 m or edge-snapped), no unnecessary personal data, no scraping of personal/social-media sources without direct consent.
+- **Human oversight:** verification and duplicate decisions require human review; no automatic merging.
+- **Provenance:** clear distinction between `synthetic`, `community`, `imported`, `test` and `unknown` data; original descriptions preserved.
+- **Honesty:** disclose missing/uncertain infrastructure data (`unknown` stays `unknown`); no claim that any route is completely safe; no unsupported accuracy claims.
+- **Retention:** defined retention and deletion procedures for unverified reports.
+- **Data integrity:** synthetic data may be used for development/testing only — never represented as real incidents or used for real-world performance claims.
+
+---
+
+## Repository Structure
 
 ```
-backend/
-    api/
-        analysis.py
-        reports.py
-        routes.py
-        safe_havens.py
-        sri.py
-    core/
-        incident_engine.py
-        route_analyzer.py
-        routing_service.py
-        safety_score.py
-        sri_engine.py
-    db/
-        models.py
-    scripts/
-app.py
-config.py
-
-frontend/
-    index.html
-
-research/
-
-docker-compose.yml
-requirements.txt
-README.md
+safeher-ai/
+├── backend/
+│   ├── app.py                  # Flask entry point (blueprints, graph warm-up, static frontend)
+│   ├── config.py               # POSTGRES_* env config
+│   ├── api/                    # routes, analysis, safe_havens, sri, reports blueprints
+│   ├── core/                   # routing_service, incident_engine, sri_engine,
+│   │                           # route_analyzer, safety_score
+│   ├── db/models.py            # SQLAlchemy models (init_db only; drifts from live schema)
+│   ├── flask_api/app.py        # ORPHANED TensorFlow prototype — not part of the product
+│   └── scripts/                # migrations, ingestion, generators, manual test scripts
+├── frontend/
+│   ├── index.html              # Leaflet UI (M6 analysis panel — uncommitted changes)
+│   └── index.html.bak          # untracked backup
+├── ml_models/risk_prediction/  # ORPHANED prototype artifacts (model.h5, train.py)
+├── data/synthetic/             # ORPHANED random dataset + generator
+├── visualization/              # ORPHANED prototype visualisations
+├── cache/                      # OSMnx cache artifact
+├── research/                   # design docs + recovery/M7 audit documents
+├── docker-compose.yml          # PostGIS service
+├── requirements.txt
+└── test.http                   # ORPHANED — targets prototype endpoint
 ```
 
----
+*Planned future components (M9–M13) — incident extraction/embedding modules, evaluation harnesses, LangGraph agent, tests — do not exist yet.*
 
-# Development Roadmap
-
-## Milestone 1 — Spatial Infrastructure
-
-Completed
-
-- Dockerized PostgreSQL + PostGIS
-- Road graph import using OSMnx
-- Spatial indexing using GiST
-- Graph validation and geometry verification
+**Git status:** last commit `1ec1165` (Milestone 6, 2026-09-08). Uncommitted: `frontend/index.html`, `docker-compose.yml`; untracked: `frontend/index.html.bak`.
 
 ---
 
-## Milestone 2 — Routing Engine
+## Getting Started
 
-Completed
+### One-time database setup
 
-- Directed graph construction with NetworkX
-- Shortest-path routing engine
-- Route API (`/api/route`)
-- GeoJSON output generation
-- Graph caching
+> ⚠ `backend/scripts/init_db.py` has **known SQLAlchemy 2.x compatibility issues** identified in the recovery audit (`engine.execute()` was removed in SQLAlchemy 2.0, plus legacy `Query.get()` usage). The sequence below reflects the intended setup but is **not guaranteed to run cleanly** on the pinned SQLAlchemy 2.x environment — verify or repair before relying on it for a fresh database.
 
----
+```bash
+# 1. Environment
+cp .env.example .env   # fill POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB / HOST / PORT
 
-## Milestone 3 — Safe Haven Layer
+# 2. Database
+docker compose up -d postgis
+cd backend
+python scripts/init_db.py                  # road graph import (requires OSMnx cache/network; see warning above)
+python scripts/create_safe_havens_table.py && python scripts/import_safe_havens.py --seed
+python scripts/create_edge_risk_table.py
+python scripts/populate_road_metadata.py   # highway_type + is_lit from cached OSMnx graph
+python scripts/generate_sri.py             # populate edge_risk_profiles
+python scripts/add_report_columns.py       # report schema extension (M5)
+python scripts/generate_demo_reports.py    # OPTIONAL synthetic demo reports
+```
 
-Completed
+### Running an already-initialised project
 
-- Safe Haven database schema and OSM import
-- Nearby Safe Haven spatial queries (police, hospitals, pharmacies)
-- Interactive Leaflet map integration
-- Route proximity linking
+The steps above are only needed for **first-time database setup**. If the database already exists (e.g., the Docker volume is populated), skip directly to:
 
----
+```bash
+cd backend
+python app.py                # http://localhost:5000
+```
 
-## Milestone 4 — SafeHer Risk Index (SRI)
+### Manual integration checks
 
-Completed
-
-- Continuous edge risk scoring (road type, lighting, segment length, safe haven proximity)
-- Dynamic edge weight calculation and effective route risk computation
-- Multi-objective routing modes (`fastest`, `balanced`, `safest`)
-- REST API endpoints (`/api/sri/statistics`, `/api/sri/edge`) and PostGIS persistence
-
----
-
-## Milestone 5 — Dynamic Community Incident-Aware Routing
-
-Completed
-
-- Community incident report submission and query API (`/api/reports`)
-- Distance-based (200m) and 7-day time-decayed penalty calculation
-- Runtime edge risk overlay without graph cache mutation
-- Incident-aware route optimization and frontend map visualization
+Require the server running on port 5000: `python scripts/test_route.py`, `test_sri.py`, `test_reports.py`, `test_analysis.py`.
 
 ---
 
-## Milestone 6 — Explainable Route Safety Analysis
+## Documentation
 
-Completed
-
-- Deterministic rule-based route safety assessment engine (`calculate_safety_score`)
-- 0–100 overall route safety score and safety level classification (`SAFE` to `CRITICAL`)
-- Contributing factor attribution (positive and negative factors) and contextual recommendations derived from route features
-- Integrated `/api/route/analyze` endpoint and interactive frontend analysis panel
-- *(Note: ML-based SHAP explainability is planned for future releases)*
-
----
-
-## Milestone 7 — Privacy & Security
-
-Planned
-
-- Authentication and user management
-- Trusted contacts and location sharing
-- SOS workflows
-- Privacy-preserving architecture
+| Document | Contents |
+|---|---|
+| `research/project_recovery_report.md` | Full project recovery audit (Dec 2026) |
+| `research/incident_data_audit.md` | M7 audit of all 204 reports |
+| `research/incident_schema_design.md` | M7 provenance/verification schema design |
+| `research/milestone_7_migration_plan.md` | M8-A migration SQL + rollback plan |
+| `research/real_report_collection_protocol.md` | ~30-report consent pilot protocol |
+| `research/safe_route_recommendation_engine_design.md` | Original engine design |
+| `research/safeher_architecture_analysis.md` | Architecture analysis |
+| `research/safeher_risk_index_design.md` | SRI design |
+| `research/safeher_data_architecture.md` | Data architecture |
+| `research/safeher_community_trust_reputation_design.md` | Trust/reputation design (deferred) |
+| `research/safeher_explainability_uncertainty_engine_design.md` | Explainability design |
+| `research/safeher_privacy_security_architecture_design.md` | Privacy/security design (deferred) |
 
 ---
 
-# Future Scope
-
-The long-term objective is to evolve SafeHer AI into a comprehensive safety navigation platform capable of combining geospatial analytics, artificial intelligence, explainable machine learning, and privacy-first system design to support safer urban mobility.
-
----
-
-# Author
-
-**Shivangi Dubey**
+**Author:** Shivangi Dubey
