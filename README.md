@@ -60,10 +60,13 @@ The long-term direction is **Geospatial Intelligence and Agentic AI for Evidence
 | Milestone 7 — incident data audit & provenance design | **COMPLETED (research)** |
 | Milestone 8-A — provenance migration | **COMPLETED** — 4 columns applied; 200 synthetic / 2 test / 2 unknown |
 | Milestone 8-B — safe reporting workflow | **COMPLETED** — verified-only routing eligibility, provenance on new submissions, internal verification CLI, pytest suite (41 tests). Consent-record & moderator-auth gaps remain open |
+| Milestone 9 — incident intelligence | **COMPLETED (engineering)** — Pydantic extraction (rules-based, **no LLM provider integrated**), Sentence Transformers embeddings (pgvector), duplicate-candidate detection + CLI human review. **No supervised incident classifier trained.** |
 | Real-report community pilot (~30 reports) | **NOT STARTED** — protocol documented only; **no real community incident dataset currently exists** |
-| Milestones 9–13 (incident intelligence → agentic AI → demonstration) | **PLANNED / CONDITIONAL** |
+| Milestones 10–13 (ML → conditional CV → agentic AI → demonstration) | **PLANNED / CONDITIONAL** |
 
-**Immediate next step:** resolve the consent-record and moderator-authentication gaps, then run the ~30-report pilot before any Milestone 9 work.
+**Open blockers before real data collection:** no consent-record mechanism for submissions; no moderator authentication (verifier/reviewer identities are self-asserted CLI strings); no labelled evaluation set for the M9 duplicate detector.
+
+**Immediate next step:** resolve the consent-record and moderator-authentication gaps, then run the ~30-report pilot. Milestone 9 (incident intelligence pipeline) is implemented — see below.
 
 ---
 
@@ -113,7 +116,7 @@ The long-term direction is **Geospatial Intelligence and Agentic AI for Evidence
 | `backend/core/safety_score.py` | Stateless deterministic 0–100 route safety score, level classification (SAFE → CRITICAL), positive/negative factors, recommendations. |
 | `backend/db/models.py` | SQLAlchemy/GeoAlchemy2 models used by `init_db.py`. **Note:** drifts from the live schema (missing `safe_havens`, `severity`, `description`, `created_at`); runtime code uses raw SQL. |
 | `backend/scripts/` | Idempotent DB migrations and ingestion/generation scripts, plus manual integration test scripts. |
-| `docker-compose.yml` | `postgis/postgis:15-3.3` on host port `${POSTGRES_PORT:-5432}`. |
+| `docker-compose.yml` | Custom image `safeher-postgis-pgvector:15-3.3` (built from `docker/postgres-pgvector/Dockerfile` = `postgis/postgis:15-3.3` + pgvector 0.8.0) on host port `${POSTGRES_PORT:-5432}`. |
 
 **Data flow for a route request** (`POST /api/route` and `/api/route/analyze` share the pipeline):
 
@@ -194,14 +197,14 @@ Valid report categories (current API): `harassment`, `stalking`, `poor_lighting`
 
 Verified during the recovery audit and Milestone 7 research (details: `research/project_recovery_report.md`, `research/incident_data_audit.md`):
 
-- **Road graph:** ~818 nodes / 2,007 edges covering ~1 km around (16.5062, 80.6480), Vijayawada.
+- **Road graph:** ~818 nodes; `road_edges` holds 2,007 rows covering ~1 km around (16.5062, 80.6480), Vijayawada. Two directed (u,v) pairs are stored twice with different parallel-edge `key` values, so the cached NetworkX `DiGraph` resolves them to **2,005 edges** (keeps the shorter segment) — pre-existing behaviour since the M4/M5 graph loader, unrelated to M9.
 - **Incident data:** 204 reports exist — **none are real community incidents.** Provenance (M8-A, applied): 200 `synthetic` (generator), 2 `test` (`test_reports.py`), 2 `unknown` (manual API submissions, unproven). All are `PENDING`; all predate the 7-day window. Since M8-B, **only `source_type='community'` + `status='VERIFIED'` reports within 7 days and 200 m can affect routing penalties or route incident counts** — currently zero reports qualify.
 - **Report status IS now used by the routing engine (M8-B):** only `source_type='community'` + `status='VERIFIED'` reports within the 7-day window contribute penalties/counts. Open gaps: no consent-record mechanism and no moderator authentication — verification is CLI-only (`scripts/verify_report.py`).
 - **Lighting data is missing, not "unlit":** all 2,007 edges have `is_lit=false`. This reflects absent OSM `lit` tags and default handling in `populate_road_metadata.py`, **not** observed unlit roads. A future tri-state representation (`lit` / `unlit` / `unknown`) is proposed — **not implemented**.
 - **SRI distribution today:** LOW 231, MODERATE 1734, HIGH 42, CRITICAL 0 (avg 38.27, range 10–55).
 - **Orphaned prototype:** `backend/flask_api/`, `ml_models/`, `data/synthetic/`, `visualization/`, `test.http` are an early disconnected TensorFlow experiment trained on random synthetic data — not part of the product; do not treat its outputs as real predictions.
 - **Dev-grade security posture:** Flask dev server (`debug=True`), wide-open CORS, unauthenticated report submission. Acceptable for research; must be addressed before any public deployment.
-- **Uncommitted work:** `frontend/index.html` (Milestone 6 UI) and a small `docker-compose.yml` port change are modified but uncommitted; `frontend/index.html.bak` is untracked.
+- **Uncommitted work:** `frontend/index.html` (Milestone 6 UI) and a `docker-compose.yml` port-configuration change are modified but uncommitted; `frontend/index.html.bak` is untracked.
 
 ---
 
@@ -250,13 +253,20 @@ The evidence-based classification is: **200 rows → `synthetic`** (generator te
 - pytest suite introduced: `tests/test_m8b_reporting.py` — 41 tests covering the eligibility matrix, API validation, verification transitions, and response-shape regression.
 - **Known gaps (open):** no consent-record mechanism for submissions; no moderator authentication — the CLI verifier identity is self-asserted. These must be resolved before the pilot.
 
-### Milestone 9 — Incident Intelligence · PLANNED
+### Milestone 9 — Incident Intelligence · COMPLETED (engineering milestone)
 
-*Structured and semantic understanding of community reports.*
+*Structured and semantic understanding of community reports — pipeline built and tested; no real-data accuracy claims.*
 
-- **Planned technologies:** Pydantic, Sentence Transformers, PostgreSQL pgvector, PostGIS.
-- **Planned capabilities:** structured incident extraction; semantic embeddings; spatial-temporal duplicate detection with human review; preservation of original descriptions and provenance; no automatic merging of possible duplicates.
-- Never invent incident details or locations.
+- **Extraction:** `core/extraction.py` — Pydantic v2 `ExtractedIncident` schema (strict, `extra="forbid"`, evidence spans, explicit `missing_information`) + deterministic `rules-v1` engine + pluggable `ExtractionEngine` protocol. No LLM provider wired (requires API key/cost approval). Extraction never invents coordinates, dates, severity or verification state.
+- **Embeddings:** `core/embeddings.py` — `BAAI/bge-small-en-v1.5`, 384-dim, normalised, CPU-only sentence-transformers; model/version recorded per vector; empty input → no embedding; idempotent backfill (`scripts/backfill_embeddings.py`) — 204/204 reports embedded.
+- **pgvector:** derivative image `safeher-postgis-pgvector:15-3.3` (`docker/postgres-pgvector/Dockerfile`) compiles pgvector v0.8.0 on the unchanged PostGIS 15-3.3 base — same PG 15.4, same volume, no data migration.
+- **Schema:** `report_embeddings` (vector(384) + model/version metadata, FK to reports) and `duplicate_candidates` (similarity/distance/Δt/basis/reasons + review fields) via `scripts/create_incident_intelligence_tables.py`.
+- **Duplicate detection:** `core/duplicate_detector.py` — PostGIS prefilter (same category, ≤50 m, active-model embeddings only) → temporal gate (occurrence time when both available, else submission time — basis recorded) → cosine ≥0.85. Produces **candidates only**; never merges/deletes/changes reports.
+- **Human review:** `core/duplicate_review.py` + `scripts/review_duplicate.py` CLI — PENDING_REVIEW → CONFIRMED_DUPLICATE | NOT_DUPLICATE; row-locked, transactional; **no public endpoint**; reviewer id self-asserted (no moderator auth yet).
+- **Isolation verified:** pipeline writes only to the two M9 tables; M8-B eligibility, SRI and graph untouched (72/72 pytest tests pass, incl. 31 new M9 tests).
+- Live dry run on demo data: 64 spatial pairs → 2 candidates (identical synthetic descriptions — expected; these are candidates, not confirmed duplicates).
+- **Known gaps:** no LLM extraction provider, extraction results not persisted to a table, no moderator authentication, no labelled evaluation set — precision/recall claims deferred until the community pilot produces real labelled pairs.
+- Full details: `research/milestone_9_implementation_report.md`.
 
 ### Milestone 10 — Machine Learning and Evaluation · PLANNED
 
@@ -308,11 +318,11 @@ The evidence-based classification is: **200 rows → `synthetic`** (generator te
 | Leaflet | Frontend map UI |
 | Docker Compose | PostGIS container |
 | scikit-learn | Planned: ML baselines (M10) |
-| Sentence Transformers | Planned: embeddings (M9) |
-| pgvector | Planned: vector similarity (M9) |
-| Pydantic | Planned: validation/extraction (M9, M12) |
+| Sentence Transformers | In use: report embeddings (M9) — bge-small-en-v1.5 |
+| pgvector | In use: vector storage (M9) — v0.8.0 on PostGIS image |
+| Pydantic | In use: extraction schema (M9); planned M12 |
 | LangGraph | Planned: agent orchestration (M12) |
-| pytest | Planned: automated testing (M13) |
+| pytest | In use: automated testing (M8-B/M9; expansion in M13) |
 | MLflow | Planned: experiment tracking **after** actual model training |
 
 ### Conditional (only if feasibility checks pass)
@@ -346,11 +356,13 @@ safeher-ai/
 │   ├── config.py               # POSTGRES_* env config
 │   ├── api/                    # routes, analysis, safe_havens, sri, reports blueprints
 │   ├── core/                   # routing_service, incident_engine, sri_engine,
-│   │                           # route_analyzer, safety_score, verification (M8-B)
+│   │                           # route_analyzer, safety_score, verification (M8-B),
+│   │                           # extraction/embeddings/duplicate_* (M9)
 │   ├── db/models.py            # SQLAlchemy models (init_db only; drifts from live schema)
 │   ├── flask_api/app.py        # ORPHANED TensorFlow prototype — not part of the product
-│   └── scripts/                # migrations, ingestion, generators, verify_report.py CLI
-├── tests/                      # pytest suite (M8-B: test_m8b_reporting.py — 41 tests)
+│   └── scripts/                # migrations, ingestion, generators, verify_report.py,
+│                               # review_duplicate.py, M9 intelligence CLIs
+├── tests/                      # pytest suite (M8-B: 41 tests; M9: 31 tests — 72 total)
 ├── frontend/
 │   ├── index.html              # Leaflet UI (M6 analysis panel — uncommitted changes)
 │   └── index.html.bak          # untracked backup
@@ -359,29 +371,56 @@ safeher-ai/
 ├── visualization/              # ORPHANED prototype visualisations
 ├── cache/                      # OSMnx cache artifact
 ├── research/                   # design docs + recovery/M7 audit documents
-├── docker-compose.yml          # PostGIS service
+├── docker-compose.yml          # PostGIS+pgvector service (safeher-postgis-pgvector:15-3.3)
 ├── requirements.txt
 └── test.http                   # ORPHANED — targets prototype endpoint
 ```
 
-*Planned future components (M9–M13) — incident extraction/embedding modules, evaluation harnesses, LangGraph agent, tests — do not exist yet.*
+*Planned future components (M10–M13) — ML baselines, evaluation harnesses, conditional CV feasibility, LangGraph agent — do not exist yet.*
 
-**Git status:** last commit `1ec1165` (Milestone 6, 2026-09-08). Uncommitted: `frontend/index.html`, `docker-compose.yml`; untracked: `frontend/index.html.bak`.
+**Git status:** M9 work is uncommitted pending review. Pre-existing uncommitted changes: `frontend/index.html`, `frontend/index.html.bak`, `docker-compose.yml` (pgvector image — part of M9).
 
 ---
 
 ## Getting Started
 
-### One-time database setup
-
-> ⚠ `backend/scripts/init_db.py` has **known SQLAlchemy 2.x compatibility issues** identified in the recovery audit (`engine.execute()` was removed in SQLAlchemy 2.0, plus legacy `Query.get()` usage). The sequence below reflects the intended setup but is **not guaranteed to run cleanly** on the pinned SQLAlchemy 2.x environment — verify or repair before relying on it for a fresh database.
+### 1. Clone and configure
 
 ```bash
-# 1. Environment
+git clone <repo-url> safeher-ai
+cd safeher-ai
 cp .env.example .env   # fill POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB / HOST / PORT
+```
 
-# 2. Database
-docker compose up -d postgis
+### 2. Install Python dependencies
+
+`requirements.txt` is fully pinned. **PyTorch must be installed before
+sentence-transformers** — the pinned CPU build (`torch==2.6.0+cpu`) is not
+on PyPI and requires the PyTorch package index:
+
+```bash
+pip install torch==2.6.0+cpu --extra-index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements.txt
+pip install pytest==8.4.2   # test runner (also pinned in requirements.txt)
+```
+
+### 3. Start the database (PostgreSQL 15 + PostGIS + pgvector)
+
+```bash
+docker compose up -d --build postgis
+```
+
+This builds `safeher-postgis-pgvector:15-3.3` from
+`docker/postgres-pgvector/Dockerfile` (pgvector 0.8.0 compiled on top of
+`postgis/postgis:15-3.3`). To roll back to plain PostGIS, restore
+`image: postgis/postgis:15-3.3` in `docker-compose.yml` and re-run
+`docker compose up -d` — the data volume is untouched.
+
+### 4. One-time database setup
+
+> ⚠ `backend/scripts/init_db.py` has **known SQLAlchemy 2.x compatibility issues** identified in the recovery audit (`engine.execute()` was removed in SQLAlchemy 2.0, plus legacy `Query.get()` usage). The sequence below reflects the intended setup but is **not guaranteed to run cleanly** on the pinned SQLAlchemy 2.x environment — verify or repair before relying on it for a fresh database. Do **not** rerun destructive initialisation scripts on an existing database.
+
+```bash
 cd backend
 python scripts/init_db.py                  # road graph import (requires OSMnx cache/network; see warning above)
 python scripts/create_safe_havens_table.py && python scripts/import_safe_havens.py --seed
@@ -392,13 +431,49 @@ python scripts/add_report_columns.py       # report schema extension (M5)
 python scripts/generate_demo_reports.py    # OPTIONAL synthetic demo reports
 ```
 
-### Running an already-initialised project
+### 5. Milestone migrations (idempotent — safe to re-run, skip if already applied)
 
-The steps above are only needed for **first-time database setup**. If the database already exists (e.g., the Docker volume is populated), skip directly to:
+These are **additive, transactional migrations**, not destructive setup.
+Run each once on a fresh database; all are safe to re-run.
+
+```bash
+cd backend
+
+# M8-A — provenance/verification columns on community_reports
+python scripts/add_provenance_columns.py
+
+# M9 — pgvector extension + report_embeddings + duplicate_candidates tables
+python scripts/create_incident_intelligence_tables.py
+
+# M9 — generate embeddings for all existing reports (BAAI/bge-small-en-v1.5;
+# downloads the model once from Hugging Face; fast on CPU)
+python scripts/backfill_embeddings.py
+```
+
+Optional M9/M8 operations (manual/internal only — no public endpoints):
+
+```bash
+python scripts/find_duplicates.py                    # detect duplicate candidates
+python scripts/review_duplicate.py --list            # show PENDING_REVIEW candidates
+python scripts/review_duplicate.py --candidate-id <uuid> \
+    --decision CONFIRMED_DUPLICATE --reviewer moderator:<name>
+python scripts/verify_report.py --help               # M8-B internal verification CLI
+```
+
+### 6. Run the application
+
+If the database already exists (e.g., the Docker volume is populated), skip
+the setup and migration steps and go directly to:
 
 ```bash
 cd backend
 python app.py                # http://localhost:5000
+```
+
+### Automated tests
+
+```bash
+python -m pytest tests/ -v    # 72 tests (M8-B reporting + M9 intelligence)
 ```
 
 ### Manual integration checks
@@ -415,6 +490,8 @@ Require the server running on port 5000: `python scripts/test_route.py`, `test_s
 | `research/incident_data_audit.md` | M7 audit of all 204 reports |
 | `research/incident_schema_design.md` | M7 provenance/verification schema design |
 | `research/milestone_7_migration_plan.md` | M8-A migration SQL + rollback plan |
+| `research/milestone_8_implementation_report.md` | M8-B reporting workflow + verified-only eligibility |
+| `research/milestone_9_implementation_report.md` | M9 extraction/embeddings/duplicate-detection pipeline |
 | `research/real_report_collection_protocol.md` | ~30-report consent pilot protocol |
 | `research/safe_route_recommendation_engine_design.md` | Original engine design |
 | `research/safeher_architecture_analysis.md` | Architecture analysis |

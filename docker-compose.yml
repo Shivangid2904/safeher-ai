@@ -2,7 +2,11 @@ version: '3.8'
 
 services:
   postgis:
-    image: postgis/postgis:15-3.3
+    # M9: derived image = postgis/postgis:15-3.3 + pgvector extension.
+    # Rollback: restore `image: postgis/postgis:15-3.3` and `docker compose up -d`.
+    build:
+      context: ./docker/postgres-pgvector
+    image: safeher-postgis-pgvector:15-3.3
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
